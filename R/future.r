@@ -38,6 +38,7 @@
 #' @param HCR_TAC_reserve_rate TACの取り残し率。マイナス値を入れれば前借りもできる。年・シミュレーションごとに長さを揃えたベクトルで与えてよく、sim間・年間で取り残し(正)と前借り(負)が混在していてもよい（simごとに方向別に繰越が計算される。HCR_carry_compound・HCR_TAC_adjustとの併用も可）。
 #' @param HCR_reserve_denom 取り残し率(HCR_TAC_reserve_rate)を「どの量に対する割合」とみなすか。"original_ABC_plus"（既定・スケトウ等）＝当年ABCに前年からの繰越/前借りを精算した「実際に使える量」(original_ABC_plus)に対する割合（取り残し量＝その量×率なので、繰越が増えれば取り残し量も増える）。"original_ABC"（カタクチ等）＝当年の素のABC（繰越と無関係, original_ABC）に対する割合（取り残し量＝ABC×率で固定）。
 #' @param HCR_carry_compound 繰り越し（取り残し=HCR_TAC_reserve_rate>0）のとき、繰り越した分を翌年以降に積み上げるか。FALSE（既定）＝もとのABCを基準にするので繰り越せるのはもとのABC以下・1年限り（取り残した分が翌年以降にさらに積み上がらない）。TRUE＝繰越込みの量を基準にするので繰越分も翌年へ繰り越され、もとのABCを超えて積み上がりうる。前借り（borrowing）時は使われない。
+#' @param HCR_TAC_preABC 管理開始年(start_ABC_year_name)の前年の実際のTAC。与えると、前年の漁獲量（fix_wcatchで固定した値、または将来予測で計算された値）との差 TAC - 漁獲量 を管理開始年に持ち込む（simごとに計算）。正（取り残し）なら繰り越しとして管理開始年のABCに足し、負（TAC超過）なら繰り入れとして差し引く（差し引いた結果が負になる場合は、その年の漁獲を0とし残りは翌年に繰り越さない）。list(TAC=40000, max_rate=0.1) のようにリストで与える。TACは単一の値か、nsimの長さのベクトル。max_rateは持ち込み量の上限（TACに対する割合）で、繰り越し・繰り入れとも絶対値で TAC × max_rate までにする（単一の値かnsimの長さのベクトル。省略またはNAなら上限なし）。使わない場合はNA（既定）。管理開始年のHCR_TAC_reserve_rateがNAの場合はエラーになる（持ち込み分を使い切るなら0にする）。
 #' @param HCR_TAC_adjust B&B（前借り・繰越）設定での「前借り返却額」を、推定ABCと真のABCの差にもとづいて繰越枠の範囲内で調整する。-1 下方向にadjust, 0 上下方向にadjust, 1 上方向のみadjust, 用いない場合はNA。do_MSE=TRUEのみ。繰越枠の上限を無視してexpect_wcatchを直接上書きする\code{future_vpa()}の\code{MSE_TAC_revise}とは別物。 
 #' @param HCR_TAC_upper_CV 漁獲量が前年の漁獲量のHCR_TAC_upper_CV倍と比較し、それよりも変化が大きい場合には前年の漁獲量xHCR_TAC_upper_CVを上限とする。単一の値か、tibble形式 tibble(year=2020:2024, TAC_upper_CV=rep(0.1,5)) で与える
 #' @param HCR_TAC_lower_CV 漁獲量が前年の漁獲量のHCR_TAC_lower_CV倍と比較し、それよりも変化が大きい場合には前年の漁獲量xHCR_TAC_lower_CVを下限とする。単一の値か、tibble形式 tibble(year=2020:2024, TAC_lower_CV=rep(0.1,5)) で与える
@@ -124,6 +125,7 @@ make_future_data <- function(res_vpa,
                              HCR_function_name="HCR_default",
                              HCR_reserve_denom="original_ABC_plus",
                              HCR_carry_compound=FALSE,
+                             HCR_TAC_preABC=NA, # list(TAC=10000, max_rate=0.1) or list(TAC=10000)
                              # Other
                              Pope=res_vpa$input$Pope,
                              p.pope=res_vpa$input$p.pope,
@@ -381,7 +383,8 @@ make_future_data <- function(res_vpa,
                    obj_value = -1,
                    HCR_function_name=HCR_function_name,
                    HCR_reserve_denom=HCR_reserve_denom,
-                   HCR_carry_compound=HCR_carry_compound
+                   HCR_carry_compound=HCR_carry_compound,
+                   HCR_TAC_preABC=HCR_TAC_preABC
   )
 
   if(isTRUE(waa_fun)){
@@ -717,6 +720,7 @@ future_vpa_R <- function(naa_mat,
                          HCR_function_name,
                          HCR_reserve_denom,
                          HCR_carry_compound=FALSE,
+                         HCR_TAC_preABC=NA,
                          max_F=exp(10),
                          max_exploitation_rate=0.99,
                          do_MSE=FALSE,
@@ -778,6 +782,10 @@ future_vpa_R <- function(naa_mat,
 
   do_MSE <- isTRUE(do_MSE) # do_MSE=NULL (for old default option)
   validate_TAC_carryover_settings(HCR_mat, do_MSE) # 繰越設定の静的検査を冒頭で1回だけ実施
+  # 持ち込みは管理開始年の前年(start_ABC_year-1)に決め打ち。管理開始年が予測期間外
+  # （currentFシナリオの start_ABC_year_name=3000 など、HCRを使わない計算）では何もしない
+  use_TAC_preABC <- has_non_na(unlist(HCR_TAC_preABC)) && start_ABC_year <= total_nyear
+  if(use_TAC_preABC) validate_TAC_preABC(HCR_TAC_preABC, HCR_mat, start_ABC_year, future_initial_year, total_nyear, nsim)
 
   HCR_realized_name <- c("wcatch", "beta_gamma", "Fratio","reserved_catch","original_ABC","original_ABC_plus")
   HCR_realized <- array(0,dim=c(dim(HCR_mat)[[1]],dim(HCR_mat)[[2]],length(HCR_realized_name)),
@@ -930,7 +938,9 @@ future_vpa_R <- function(naa_mat,
                            total_nyear           = t,
                            x                     = 0, # = 1 in normal scale
                            what_return           = "stat",
-                           do_MSE                = FALSE)
+                           do_MSE                = FALSE,
+                           # MSE内の予測では前年TACからの持ち込みはしない（持ち込みは本体の繰越処理で反映される）
+                           HCR_TAC_preABC        = NA)
       for(i in 1:nsim){
         #                cat(t,"-",i,"\n")
         MSE_dummy_data$naa_mat[] <-  N_mat[,,i] # true dynamics
@@ -1066,6 +1076,18 @@ future_vpa_R <- function(naa_mat,
       N_mat[2:plus_age,t+1,] <- N_mat[2:plus_age,t+1,]  * t(exp(SR_mat[t,,str_c("rand",(2:plus_age))]))      
     }
     HCR_realized[t,,"wcatch"] <- catch_equation(N_mat[,t,],F_mat[,t,],waa_catch_mat[,t,],M_mat[,t,],Pope=Pope,p.pope=p_pope) %>% colSums()
+
+    # 管理開始年の前年: 実際のTACとその年の漁獲量の差を管理開始年に持ち込む（simごと）
+    # 正(取り残し)なら繰り越し、負(TAC超過)なら繰り入れ（管理開始年のABCから差し引く）
+    if(use_TAC_preABC && t==start_ABC_year-1){
+      carry_in <- HCR_TAC_preABC$TAC - HCR_realized[t,,"wcatch"]
+      # 上限（前年のTAC × max_rate）があれば、繰り越し・繰り入れとも絶対値でそこまで（max_rate省略時はNULLで上限なし）
+      if(has_non_na(HCR_TAC_preABC$max_rate)){
+        carry_limit <- HCR_TAC_preABC$TAC * HCR_TAC_preABC$max_rate
+        carry_in <- pmax(pmin(carry_in, carry_limit), -carry_limit)
+      }
+      HCR_realized[t+1,,"reserved_catch"] <- carry_in
+    }
   }
 
   if(Pope==1){
@@ -1924,6 +1946,37 @@ calc_forward <- function(naa,M,faa,t, plus_age, plus_group = TRUE){
     if(plus_group == TRUE) naa[plus_age,t+1] <- naa[plus_age,t+1] + naa[plus_age,t]*exp(-M[plus_age,t]-faa[plus_age,t])
   }
   return(naa)
+}
+
+#' Validate HCR_TAC_preABC (TAC in the year before start_ABC_year) once.
+#'
+#' The carry-in (TAC - catch in the previous year) is settled in
+#' apply_TAC_carryover() only when TAC_reserve_rate in start_ABC_year is not NA,
+#' so require it here instead of silently ignoring the carry-in.
+#' @noRd
+validate_TAC_preABC <- function(HCR_TAC_preABC, HCR_mat, start_ABC_year, future_initial_year, total_nyear, nsim){
+  assertthat::assert_that(
+    is.list(HCR_TAC_preABC), !is.null(names(HCR_TAC_preABC)),
+    all(names(HCR_TAC_preABC) %in% c("TAC", "max_rate")), !is.null(HCR_TAC_preABC$TAC),
+    msg = "HCR_TAC_preABC は list(TAC=前年のTAC, max_rate=持ち込みの上限(TACに対する割合)) の形で与えてください（上限なしなら list(TAC=前年のTAC)）。")
+  TAC <- HCR_TAC_preABC$TAC; max_rate <- HCR_TAC_preABC$max_rate
+  assertthat::assert_that(
+    is.numeric(TAC), !anyNA(TAC), all(TAC >= 0),
+    length(TAC) %in% c(1, nsim),
+    msg = "HCR_TAC_preABC のTACは0以上の数値で、単一の値かnsimの長さのベクトルで与えてください。")
+  if(!all(is.na(max_rate))){
+    assertthat::assert_that(
+      is.numeric(max_rate), !anyNA(max_rate), all(max_rate >= 0),
+      length(max_rate) %in% c(1, nsim),
+      msg = "HCR_TAC_preABC のmax_rate（持ち込みの上限＝TACに対する割合）は0以上の数値で、単一の値かnsimの長さのベクトルで与えてください（上限なしはNA）。")
+  }
+  assertthat::assert_that(
+    start_ABC_year-1 >= future_initial_year,
+    msg = "HCR_TAC_preABC を使う場合、管理開始年(start_ABC_year_name)の前年が将来予測の期間に含まれるようにしてください。")
+  assertthat::assert_that(
+    !anyNA(HCR_mat[start_ABC_year,,"TAC_reserve_rate"]),
+    msg = "HCR_TAC_preABC を使う場合、管理開始年の HCR_TAC_reserve_rate をNA以外にしてください（NAだと持ち込み分が精算されません。使い切るなら0）。")
+  invisible(TRUE)
 }
 
 #' Validate TAC carryover settings once (called at the start of future_vpa_R).

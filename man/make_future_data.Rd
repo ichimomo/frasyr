@@ -56,7 +56,9 @@ make_future_data(
   HCR_function_name = "HCR_default",
   HCR_reserve_denom = "original_ABC_plus",
   HCR_carry_compound = FALSE,
+  HCR_TAC_preABC = NA,
   Pope = res_vpa$input$Pope,
+  p.pope = res_vpa$input$p.pope,
   fix_recruit = NULL,
   fix_wcatch = NULL,
   max_F = exp(10),
@@ -160,7 +162,11 @@ make_future_data(
 
 \item{HCR_carry_compound}{繰り越し（取り残し=HCR_TAC_reserve_rate>0）のとき、繰り越した分を翌年以降に積み上げるか。FALSE（既定）＝もとのABCを基準にするので繰り越せるのはもとのABC以下・1年限り（取り残した分が翌年以降にさらに積み上がらない）。TRUE＝繰越込みの量を基準にするので繰越分も翌年へ繰り越され、もとのABCを超えて積み上がりうる。前借り（borrowing）時は使われない。}
 
+\item{HCR_TAC_preABC}{管理開始年(start_ABC_year_name)の前年の実際のTAC。与えると、前年の漁獲量（fix_wcatchで固定した値、または将来予測で計算された値）との差 TAC - 漁獲量 を管理開始年に持ち込む（simごとに計算）。正（取り残し）なら繰り越しとして管理開始年のABCに足し、負（TAC超過）なら繰り入れとして差し引く（差し引いた結果が負になる場合は、その年の漁獲を0とし残りは翌年に繰り越さない）。list(TAC=40000, max_rate=0.1) のようにリストで与える。TACは単一の値か、nsimの長さのベクトル。max_rateは持ち込み量の上限（TACに対する割合）で、繰り越し・繰り入れとも絶対値で TAC × max_rate までにする（単一の値かnsimの長さのベクトル。省略またはNAなら上限なし）。使わない場合はNA（既定）。管理開始年のHCR_TAC_reserve_rateがNAの場合はエラーになる（持ち込み分を使い切るなら0にする）。}
+
 \item{Pope}{漁獲方程式にPopeの近似式を使うかどうか。与えない場合には、VPAのオプションが引き継がれる}
+
+\item{p.pope}{Popeの式でどこで漁獲するか（0.5=年の真ん中）。与えない場合には、VPAのオプションが引き継がれる}
 
 \item{fix_recruit}{将来予測において再生産関係を無視して加入量を一定値で与える場合、その加入の値。list(year=2020, rec=1000)のように与える。}
 
