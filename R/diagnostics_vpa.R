@@ -414,7 +414,12 @@ do_retrospective_vpa <- function(res,
   } else {
     b_tmp <- purrr::map_dfc(res_retro$Res, function(x) as_tibble(x$opts$b))
   }
-  colnames(b_tmp) <- rev(colnames(res$ssb))[1:n_retro]
+  colnames(b_tmp) <- sapply(
+  res_retro$Res,
+  function(x) {
+    tail(colnames(x$input$dat$caa), 1)
+  }
+)
 
   return(list(result = res_retro, mohn_rho = res_retro$mohn, graph = g1, b_res = b_tmp))
 } # function(do_retrospective_vpa)
