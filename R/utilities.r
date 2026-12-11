@@ -554,6 +554,9 @@ ref.F <- function(
     names(FpSPR) <- paste(pSPR,"%SPR",sep="")
   }
 
+  # Fmax, F0.1の目的関数はwaa.catchの単位(g, kg, t)に依存せず収束するよう、YPRをypr_refで割って無次元化する
+  ypr_ref <- max(ypr.spr$ypr, na.rm=TRUE)
+
   # Fmax
 
   ypr.f.est <- function(log.p, out=FALSE){
@@ -561,7 +564,7 @@ ref.F <- function(
 
     tmp <- calc.rel.abund2_(sel,Fr)
     rel.abund <- tmp$rel.abund
-    ypr <- sum(tmp$ypr,na.rm=TRUE)
+    ypr <- sum(tmp$ypr,na.rm=TRUE)/ypr_ref
 
     if (isTRUE(out)) obj <- ypr else obj <- -ypr
 
@@ -579,7 +582,7 @@ ref.F <- function(
 
     tmp <- calc.rel.abund2_(sel,Fr)
     rel.abund <- tmp$rel.abund
-    ypr <- sum(tmp$ypr,na.rm=TRUE)
+    ypr <- sum(tmp$ypr,na.rm=TRUE)/ypr_ref
     if (isTRUE(out)) obj <- ypr else obj <- -ypr
 
     return(obj)
