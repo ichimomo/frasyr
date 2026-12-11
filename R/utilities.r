@@ -627,7 +627,7 @@ ref.F <- function(
 
   Res$currentSPR <- list(SPR=sum(original.spr$spr,na.rm=TRUE),
                          perSPR=original.perspr,
-                         YPR=sum(original.spr$spr,na.rm=TRUE),
+                         YPR=sum(original.spr$ypr,na.rm=TRUE),
                          Fcurrent=Fcurrent)
 
   Res$ypr.spr  <- ypr.spr #data.frame(F.range=F.range,ypr=ypr,spr=spr)

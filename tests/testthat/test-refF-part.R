@@ -45,6 +45,12 @@ test_that("ref.F (level 2)",{
       # toleranceのつづりが間違っていても誰も教えてくれない（無言でtoleranceを無視する）ため注意
   }
 
+  # currentSPRのYPR/SPRがFcurrentのときのypr.sprの値と一致するか
+  ypr_spr_current <- res_ref_f_pma_check$ypr.spr[which(res_ref_f_pma_check$ypr.spr$Frange2Fcurrent==1)[1],]
+  expect_equal(res_ref_f_pma_check$currentSPR$YPR, ypr_spr_current$ypr)
+  expect_equal(res_ref_f_pma_check$currentSPR$perSPR*100, ypr_spr_current$pspr)
+  expect_false(isTRUE(all.equal(res_ref_f_pma_check$currentSPR$YPR, res_ref_f_pma_check$currentSPR$SPR)))
+
   # vpa結果を与えない場合
   res_ref_independent <- ref.F(res=NULL,
                                Fcurrent=res_vpa_pma$Fc.at.age,
