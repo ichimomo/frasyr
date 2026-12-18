@@ -1,0 +1,17 @@
+diff --git a/R/stock_recruit.r b/R/stock_recruit.r
+--- a/R/stock_recruit.r
++++ b/R/stock_recruit.r
+@@
+ #' @param waa （親魚量の）年齢別体重
++#' @param waa.catch 漁獲量計算用の年齢別体重。省略時はwaaを使用する。
+ #' @param maa 年齢別親魚量
+@@
+-calc_steepness = function(SR="HS",rec_pars,M,waa,maa,plus_group=TRUE,faa = NULL, Pope=TRUE) {
++calc_steepness = function(SR="HS",rec_pars,M,waa,maa,plus_group=TRUE,faa = NULL, Pope=TRUE, waa.catch=waa) {
++  if (!is.numeric(waa.catch) || length(waa.catch) != length(waa) ||
++      any(!is.finite(waa.catch)) || any(waa.catch <= 0)) {
++    stop("waa.catch must be a positive finite age-specific weight vector")
++  }
+@@
+-    ypr.spr = ref.F(Fcurrent=x*faa,M=M,waa=waa,waa.catch = waa,maa =maa,
++    ypr.spr = ref.F(Fcurrent=x*faa,M=M,waa=waa,waa.catch = waa.catch,maa =maa,
